@@ -36,9 +36,20 @@
 }
 
 @keyframes pulse {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+  }
+
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
 }
 
 .session-name {
@@ -99,9 +110,9 @@
 .player-card.active {
   background: rgba(30, 41, 59, 0.7);
   border-color: var(--player-color-glow);
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.03), 
-              inset 0 0 10px rgba(255, 255, 255, 0.02),
-              0 0 12px var(--player-color-glow);
+  box-shadow: 0 0 15px rgba(255, 255, 255, 0.03),
+    inset 0 0 10px rgba(255, 255, 255, 0.02),
+    0 0 12px var(--player-color-glow);
 }
 
 .player-card.flash {
@@ -109,9 +120,19 @@
 }
 
 @keyframes cardFlash {
-  0% { transform: scale(1); filter: brightness(1.5); }
-  50% { transform: scale(0.97); }
-  100% { transform: scale(1); filter: brightness(1); }
+  0% {
+    transform: scale(1);
+    filter: brightness(1.5);
+  }
+
+  50% {
+    transform: scale(0.97);
+  }
+
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
 }
 
 .player-accent-bar {
@@ -190,7 +211,7 @@
   grid-template-columns: 1fr 300px;
   gap: 1.5rem;
   flex: 1;
-  min-height: 0;
+  min-height: 35rem;
 }
 
 @media (max-width: 900px) {
@@ -255,9 +276,17 @@
 }
 
 @keyframes pulseBuffer {
-  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-  70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4);
+  }
+
+  70% {
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
 }
 
 .buffer-spinner {
@@ -270,7 +299,9 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* D20 Grid Layout */
@@ -323,7 +354,7 @@
 .d20-btn.active-player-themed:hover {
   border-color: var(--active-player-color);
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.01),
-              0 0 8px var(--active-player-color);
+    0 0 8px var(--active-player-color);
   color: #f8fafc;
 }
 
@@ -366,9 +397,20 @@
 }
 
 @keyframes buttonFlash {
-  0% { transform: scale(1); filter: brightness(2); background-color: rgba(255, 255, 255, 0.35); }
-  50% { transform: scale(0.92); }
-  100% { transform: scale(1); filter: brightness(1); }
+  0% {
+    transform: scale(1);
+    filter: brightness(2);
+    background-color: rgba(255, 255, 255, 0.35);
+  }
+
+  50% {
+    transform: scale(0.92);
+  }
+
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
 }
 
 /* Feed Panel */
@@ -431,10 +473,21 @@
 }
 
 @keyframes shake {
-  0% { transform: translateX(0); }
-  25% { transform: translateX(-3px); }
-  75% { transform: translateX(3px); }
-  100% { transform: translateX(0); }
+  0% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
+
+  100% {
+    transform: translateX(0);
+  }
 }
 
 .rolls-feed-list {
@@ -477,8 +530,15 @@
 }
 
 @keyframes feedItemIn {
-  from { opacity: 0; transform: translateY(-5px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .feed-item-left {
@@ -567,9 +627,17 @@
 }
 
 @keyframes floatIcon {
-  0% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-  100% { transform: translateY(0); }
+  0% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+
+  100% {
+    transform: translateY(0);
+  }
 }
 
 .no-session-card h2 {
@@ -601,14 +669,16 @@
 }
 
 .edit-session-trigger-btn:hover {
-  color: #f59e0b; /* Accent Amber */
+  color: #f59e0b;
+  /* Accent Amber */
   transform: scale(1.1);
 }
 
 /* Player card character subtitle */
 .player-character-sub {
   font-size: 0.72rem;
-  color: #64748b; /* Slate 500 */
+  color: #64748b;
+  /* Slate 500 */
   font-weight: 500;
   text-align: left;
   margin-top: 0.15rem;
@@ -621,13 +691,15 @@
 }
 
 .player-card.active .player-character-sub {
-  color: #94a3b8; /* Lighter slate on active card */
+  color: #94a3b8;
+  /* Lighter slate on active card */
 }
 
 /* Active player banner character name */
 .active-char-sub {
   font-size: 0.85rem;
-  color: #64748b; /* Slate 500 */
+  color: #64748b;
+  /* Slate 500 */
   font-weight: 500;
   margin-left: 0.35rem;
 }
