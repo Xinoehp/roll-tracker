@@ -54,7 +54,10 @@ export class DatabaseService extends Dexie {
   public rolls!: Table<Roll, number>;
 
   public constructor() {
-    super('DiceTrackerDB');
+    super('DiceTrackerDB', {
+      indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : undefined,
+      IDBKeyRange: typeof IDBKeyRange !== 'undefined' ? IDBKeyRange : undefined,
+    });
     
     // Active normalized schema version 2
     this.version(2).stores({

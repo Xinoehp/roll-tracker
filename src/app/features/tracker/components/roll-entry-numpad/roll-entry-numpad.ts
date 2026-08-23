@@ -142,15 +142,6 @@ export class RollEntryNumpadComponent {
       this.bufferTimeout = null;
     }
 
-    const val = parseInt(digit);
-
-    // If typing digits 3-9, commit immediately (since they can't be part of 10-20)
-    if (val >= 3 && val <= 9) {
-      this.commitRoll(val);
-      this.clearBuffer();
-      return;
-    }
-
     // If buffer is already populated (we have a leading 1 or 2)
     if (this.inputBuffer) {
       const combined = this.inputBuffer + digit;
@@ -163,24 +154,34 @@ export class RollEntryNumpadComponent {
         console.warn('Roll out of bounds (1-20):', combinedVal);
       }
       this.clearBuffer();
-    } else {
-      // Leading digit is 0, 1 or 2
-      if (val === 0) {
-        // Cannot have a leading 0, ignore
-        return;
-      }
-
-      this.inputBuffer = digit;
-
-      // Wait for a second digit for 400ms. If none typed, commit single digit (1 or 2)
-      this.bufferTimeout = setTimeout(() => {
-        const commitVal = parseInt(this.inputBuffer);
-        if (commitVal === 1 || commitVal === 2) {
-          this.commitRoll(commitVal);
-        }
-        this.clearBuffer();
-      }, 400);
+      return;
     }
+
+    const val = parseInt(digit);
+
+    // If typing digits 3-9 with an empty buffer, commit immediately (since they can't be part of 10-20)
+    if (val >= 3 && val <= 9) {
+      this.commitRoll(val);
+      this.clearBuffer();
+      return;
+    }
+
+    // Leading digit is 0, 1 or 2
+    if (val === 0) {
+      // Cannot have a leading 0, ignore
+      return;
+    }
+
+    this.inputBuffer = digit;
+
+    // Wait for a second digit for 400ms. If none typed, commit single digit (1 or 2)
+    this.bufferTimeout = setTimeout(() => {
+      const commitVal = parseInt(this.inputBuffer);
+      if (commitVal === 1 || commitVal === 2) {
+        this.commitRoll(commitVal);
+      }
+      this.clearBuffer();
+    }, 400);
   }
 
   private commitRoll(val: number) {
