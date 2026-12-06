@@ -66,9 +66,9 @@
           <span class="player-indicator-dot" [style.background-color]="player.color"></span>
           <span class="player-name">
             @if (player.isDM) { 👑 }
-            {{ player.playerName }}
-            @if (player.name && player.name !== player.playerName) {
-            <span class="player-char-name">({{ player.name }})</span>
+            {{ player.isDM ? 'DM' : (player.name || player.playerName) }}
+            @if (player.playerName && (player.isDM || (player.name && player.name !== player.playerName))) {
+            <span class="player-char-name">{{ player.playerName }}</span>
             }
           </span>
         </div>

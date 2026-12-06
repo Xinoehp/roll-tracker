@@ -223,10 +223,10 @@
                   <span class="player-indicator" [style.background-color]="item.player.color"></span>
                   <strong>
                     @if (item.player.isDM) { 👑 }
-                    {{ item.player.name }}
+                    {{ item.player.isDM ? 'DM' : (item.player.characterName || item.player.name) }}
                   </strong>
-                  @if (item.player.characterName) {
-                    <span class="char-name-sub">({{ item.player.characterName }})</span>
+                  @if (item.player.name && (item.player.isDM || (item.player.characterName && item.player.characterName !== item.player.name))) {
+                    <span class="char-name-sub">{{ item.player.name }}</span>
                   }
                 </td>
                 <td class="col-numeric" [class]="getCellClass(item.player.id!, 'rolls', item.stats.totalRolls)">

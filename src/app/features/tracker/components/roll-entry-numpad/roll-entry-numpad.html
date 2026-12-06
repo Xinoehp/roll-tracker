@@ -37,15 +37,15 @@
           <div class="player-header">
             <span class="player-name">
               @if (player.isDM) { 👑 }
-              {{ player.playerName }}
+              {{ player.isDM ? 'DM' : (player.name || player.playerName) }}
             </span>
             @if (settings.keyboardShortcutsEnabled() && idx < playerHotkeys.length) {
               <span class="hotkey-badge">{{ playerHotkeys[idx] }}</span>
             }
           </div>
-          @if (player.name && player.name !== player.playerName) {
+          @if (player.playerName && (player.isDM || (player.name && player.name !== player.playerName))) {
             <div class="player-character-sub">
-              {{ player.name }}
+              {{ player.playerName }}
             </div>
           }
 
@@ -78,9 +78,9 @@
           <div class="active-player-banner" [style.border-color]="state.activeCharacter()?.color">
             <span class="active-player-dot" [style.background-color]="state.activeCharacter()?.color"></span>
             Logging roll for 
-            <strong>{{ state.activeCharacter()?.playerName }}</strong>
-            @if (state.activeCharacter()?.name && state.activeCharacter()?.name !== state.activeCharacter()?.playerName) {
-              <span class="active-char-sub">({{ state.activeCharacter()?.name }})</span>
+            <strong>{{ state.activeCharacter()?.isDM ? 'DM' : (state.activeCharacter()?.name || state.activeCharacter()?.playerName) }}</strong>
+            @if (state.activeCharacter()?.playerName && (state.activeCharacter()?.isDM || (state.activeCharacter()?.name && state.activeCharacter()?.name !== state.activeCharacter()?.playerName))) {
+              <span class="active-char-sub">{{ state.activeCharacter()?.playerName }}</span>
             }
           </div>
           

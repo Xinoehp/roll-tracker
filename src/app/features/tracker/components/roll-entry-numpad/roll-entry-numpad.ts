@@ -211,9 +211,9 @@ export class RollEntryNumpadComponent {
     const char = this.state.activeCharacters().find(c => c.id === characterId);
     if (!char) return 'Unknown';
     return char.isDM
-      ? `👑 ${char.playerName}`
+      ? `👑 DM`
       : char.name && char.name !== char.playerName
-        ? `${char.playerName} (${char.name})`
-        : char.playerName || 'Unknown';
+        ? `${char.name} (${char.playerName})`
+        : char.name || 'Unknown';
   }
 }
