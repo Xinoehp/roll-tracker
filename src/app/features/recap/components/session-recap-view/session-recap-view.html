@@ -229,6 +229,9 @@
               <span class="sort-indicator">{{ sortDesc() ? '▼' : '▲' }}</span>
               }
             </th>
+            @if (!showSharedHeader()) {
+            <th class="num-col">vs Previous</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -271,6 +274,20 @@
               [class.worst-cell]="getCellHighlight(player, 'nat20') === 'worst'">
               {{ player.stats[6] }}
             </td>
+            @if (!showSharedHeader()) {
+            @let cmp = playerComparisonMap()[player.playerName];
+            <td class="num-col">
+              @if (cmp && cmp.isReliable && cmp.averageDelta !== null) {
+              <span [class.chip-pos]="cmp.averageDelta > 0" [class.chip-neg]="cmp.averageDelta < 0">
+                {{ cmp.averageDelta > 0 ? '+' : '' }}{{ cmp.averageDelta.toFixed(2) }}
+              </span>
+              <span style="opacity: 0.7; font-size: 0.8em; margin-left: 0.25rem;">({{
+                cmp.baselineStats.average.toFixed(2) }})</span>
+              } @else {
+              <span class="chip-muted">&lt; {{ settings.minimumRollThreshold() }} rolls</span>
+              }
+            </td>
+            }
           </tr>
           }
         </tbody>
