@@ -1,6 +1,7 @@
 import { Injectable, inject, computed } from '@angular/core';
 import { SessionStateService } from '../../tracker/services/session-state.service';
 import { DatabaseService, Roll, Session, Character } from '../../../core/db/database.service';
+import { RecapPlayerData } from '../../recap/components/session-recap-view/session-recap-view';
 
 export interface RollStats {
   totalRolls: number;
@@ -277,5 +278,60 @@ export class StatsService {
     }
 
     return { overview, byEntityId };
+  }
+
+  public async getPlayerRecapComparisons(
+    players: RecapPlayerData[],
+    characters: Character[],
+    selection: ComparisonSelection,
+    minRolls: number,
+    currentSessionId?: number
+  ): Promise<Record<string, SessionComparisonResult>> {
+    if (players.length === 0) {
+      return {};
+    }
+
+    const entityStats: Record<number, RollStats> = {};
+    const keyByCharId: Record<number, string> = {};
+
+    for (const p of players) {
+      const matchedChar = characters.find(
+        c => (p.characterName && c.name === p.characterName) || c.playerName === p.playerName
+      );
+      if (matchedChar?.id !== undefined) {
+        const [totalRolls, sum, average, luckPercentage, luckAmount, nat1Count, nat20Count] = p.stats;
+        entityStats[matchedChar.id] = {
+          totalRolls,
+          sum,
+          average,
+          nat1Count,
+          nat20Count,
+          avgNat1sPer20: totalRolls > 0 ? (nat1Count / totalRolls) * 20 : 0,
+          avgNat20sPer20: totalRolls > 0 ? (nat20Count / totalRolls) * 20 : 0,
+          luckPercentage,
+          luckAmount,
+        };
+        keyByCharId[matchedChar.id] = p.playerName;
+      }
+    }
+
+    const result = await this.getComparisonForScope(
+      'session',
+      selection,
+      minRolls,
+      this.calculateStatsForRolls([]),
+      entityStats,
+      currentSessionId
+    );
+
+    const byName: Record<string, SessionComparisonResult> = {};
+    for (const [charIdStr, cmp] of Object.entries(result.byEntityId)) {
+      const name = keyByCharId[Number(charIdStr)];
+      if (name) {
+        byName[name] = cmp;
+      }
+    }
+
+    return byName;
   }
 }

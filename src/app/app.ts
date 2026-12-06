@@ -17,13 +17,16 @@ import {
   getRandomCampaignIntro,
   getRandomCampaignOutro,
 } from './features/recap/services/highlight-flavour';
+import { StatsService } from './features/analytics/services/stats.service';
+import { SettingsService } from './features/settings/services/settings.service';
+
 
 export interface SharedRecapPayload {
   c?: string;
   s?: string;
   d?: string;
   r?: string;
-  p?: { c?: string; dm?: boolean; st?: number[] }[];
+  p?: { c?: string; dm?: boolean; st?: number[]; cmp?: { d: number | null; b: number; r: boolean } }[];
 }
 
 @Component({
@@ -46,6 +49,8 @@ export class App implements OnInit {
   private readonly db = inject(DatabaseService);
   public readonly state = inject(SessionStateService);
   private readonly recapService = inject(RecapService);
+  private readonly statsService = inject(StatsService);
+  private readonly settingsService = inject(SettingsService);
 
   // Shell navigation and sidebar state
   public readonly activeTab = signal<'numpad' | 'analytics' | 'logs' | 'recap' | 'settings'>('numpad');
@@ -334,7 +339,12 @@ export class App implements OnInit {
         playerName: charName,
         characterName: charName,
         isDM: !!player.dm,
-        stats: player.st || []
+        stats: player.st || [],
+        comparison: player.cmp ? {
+          averageDelta: player.cmp.d,
+          baselineAvg: player.cmp.b,
+          isReliable: player.cmp.r,
+        } : undefined,
       };
     });
   });
@@ -569,7 +579,8 @@ export class App implements OnInit {
         playerName: char.playerName || '',
         characterName: char.name,
         isDM: !!char.isDM,
-        stats: [N, sum, avg, luckyPct, luckAmt, nat1, nat20]
+        stats: [N, sum, avg, luckyPct, luckAmt, nat1, nat20],
+
       });
     }
 
@@ -686,18 +697,39 @@ export class App implements OnInit {
       ? (this.state.activeSession()?.date || '')
       : 'All Time';
 
-    const pData = this.getRecapPreviewData().map(p => ({
-      c: p.characterName || (p.isDM ? 'Our Dungeon Master' : p.playerName),
-      dm: p.isDM,
-      st: p.stats
-    }));
+    const previewData = this.getRecapPreviewData();
+    const cmpByName = type === 'session'
+      ? await this.statsService.getPlayerRecapComparisons(
+        previewData,
+        this.state.activeCharacters(),
+        { mode: 'earlier' },
+        this.settingsService.minimumRollThreshold(),
+        this.state.activeSession()?.id
+      )
+      : {};
 
-    const payload = {
+    const pData = previewData.map(p => {
+      const cmp = cmpByName[p.playerName];
+      return {
+        c: p.characterName || (p.isDM ? 'Our Dungeon Master' : p.playerName),
+        dm: p.isDM,
+        st: p.stats,
+        ...(cmp ? {
+          cmp: {
+            d: cmp.averageDelta,
+            b: cmp.baselineStats.average,
+            r: cmp.isReliable,
+          }
+        } : {}),
+      };
+    });
+
+    const payload: SharedRecapPayload = {
       c: campName,
       s: sessName,
       d: sessDate,
       r: this.getCompiledRecapText(),
-      p: pData
+      p: pData,
     };
 
     const compressed = await this.recapService.compressRecap(payload);

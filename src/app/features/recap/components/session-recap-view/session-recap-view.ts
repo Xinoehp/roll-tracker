@@ -1,6 +1,6 @@
 import { Component, input, signal, computed, inject, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { StatsService, RollStats, ComparisonMode, SessionComparisonResult } from '../../../analytics/services/stats.service';
+import { StatsService, ComparisonMode, SessionComparisonResult } from '../../../analytics/services/stats.service';
 import { SessionStateService } from '../../../tracker/services/session-state.service';
 import { SettingsService } from '../../../settings/services/settings.service';
 import { Session } from '../../../../core/db/database.service';
@@ -10,6 +10,11 @@ export interface RecapPlayerData {
   characterName: string;
   isDM: boolean;
   stats: number[]; // [rolls, sum, avg, luckPct, luckAmt, nat1, nat20]
+  comparison?: {
+    averageDelta: number | null;
+    baselineAvg: number;
+    isReliable: boolean;
+  };
 }
 
 export interface ParsedHighlightSection {
@@ -32,12 +37,12 @@ export interface ParsedRecapData {
   outroText: string;
 }
 
-import { SessionFilterBarComponent, FilterModeOption } from '../../../analytics/components/session-filter-bar/session-filter-bar.component';
+import { FilterModeOption } from '../../../analytics/components/session-filter-bar/session-filter-bar.component';
 
 @Component({
   selector: 'app-session-recap-view',
   standalone: true,
-  imports: [CommonModule, SessionFilterBarComponent],
+  imports: [CommonModule],
   templateUrl: './session-recap-view.html',
   styleUrls: ['./session-recap-view.css'],
 })
@@ -53,6 +58,8 @@ export class SessionRecapViewComponent {
   public readonly recapText = input<string>('');
   public readonly playersData = input<RecapPlayerData[]>([]);
   public readonly showSharedHeader = input<boolean>(false);
+
+  public Object = Object;
 
   // Active View Mode ('cards' | 'narrative' | 'table')
   public readonly viewMode = signal<'cards' | 'narrative' | 'table'>('cards');
@@ -72,6 +79,9 @@ export class SessionRecapViewComponent {
   // Column Sorting signals
   public readonly sortBy = signal<string>('average');
   public readonly sortDesc = signal<boolean>(true);
+  public readonly hasSharedComparisons = computed<boolean>(() =>
+    this.playersData().some(p => p.comparison !== undefined)
+  );
 
   // Session Comparison signals
   public readonly comparisonModeOptions: FilterModeOption[] = [
@@ -100,37 +110,34 @@ export class SessionRecapViewComponent {
       const sessions = await this.stats.getAvailableSessionsForScope('session');
       this.availableSessions.set(sessions);
 
-      if (this.showSharedHeader() || players.length === 0) {
+      if (players.length === 0) {
         this.playerComparisonMap.set({});
         return;
       }
 
-      const entityStats: Record<number, RollStats> = {};
-      const keyByCharId: Record<number, string> = {};
-
-      for (const p of players) {
-        const matchedChar = chars.find(
-          c => (p.characterName && c.name === p.characterName) || c.playerName === p.playerName
-        );
-        if (matchedChar?.id !== undefined) {
-          const [totalRolls, sum, average, luckPercentage, luckAmount, nat1Count, nat20Count] = p.stats;
-          entityStats[matchedChar.id] = {
-            totalRolls,
-            sum,
-            average,
-            nat1Count,
-            nat20Count,
-            avgNat1sPer20: totalRolls > 0 ? (nat1Count / totalRolls) * 20 : 0,
-            avgNat20sPer20: totalRolls > 0 ? (nat20Count / totalRolls) * 20 : 0,
-            luckPercentage,
-            luckAmount,
-          };
-          keyByCharId[matchedChar.id] = p.playerName;
+      if (this.showSharedHeader()) {
+        const fromShared: Record<string, SessionComparisonResult> = {};
+        for (const p of players) {
+          if (p.comparison) {
+            fromShared[p.playerName] = {
+              baselineStats: {
+                ...this.stats.calculateStatsForRolls([]),
+                average: p.comparison.baselineAvg,
+              },
+              averageDelta: p.comparison.averageDelta,
+              luckPctDelta: null,
+              isReliable: p.comparison.isReliable,
+              sessionCount: 0,
+            };
+          }
         }
+        this.playerComparisonMap.set(fromShared);
+        return;
       }
 
-      const result = await this.stats.getComparisonForScope(
-        'session',
+      const byName = await this.stats.getPlayerRecapComparisons(
+        players,
+        chars,
         {
           mode,
           specificSessionId: specificId,
@@ -138,18 +145,8 @@ export class SessionRecapViewComponent {
           rangeEndSessionId: endId,
         },
         minRolls,
-        this.stats.calculateStatsForRolls([]),
-        entityStats,
         activeSessionId
       );
-
-      const byName: Record<string, SessionComparisonResult> = {};
-      for (const [charIdStr, cmp] of Object.entries(result.byEntityId)) {
-        const name = keyByCharId[Number(charIdStr)];
-        if (name) {
-          byName[name] = cmp;
-        }
-      }
       this.playerComparisonMap.set(byName);
     });
   }
@@ -304,7 +301,7 @@ export class SessionRecapViewComponent {
     const list = [...this.playersData()];
     const field = this.sortBy();
     const desc = this.sortDesc();
-    
+
     list.sort((a, b) => {
       let valA: string | number;
       let valB: string | number;

@@ -229,7 +229,7 @@
               <span class="sort-indicator">{{ sortDesc() ? '▼' : '▲' }}</span>
               }
             </th>
-            @if (!showSharedHeader()) {
+            @if (Object.keys(playerComparisonMap()).length > 0) {
             <th class="num-col">vs Previous</th>
             }
           </tr>
@@ -274,7 +274,7 @@
               [class.worst-cell]="getCellHighlight(player, 'nat20') === 'worst'">
               {{ player.stats[6] }}
             </td>
-            @if (!showSharedHeader()) {
+            @if (Object.keys(playerComparisonMap()).length > 0) {
             @let cmp = playerComparisonMap()[player.playerName];
             <td class="num-col">
               @if (cmp && cmp.isReliable && cmp.averageDelta !== null) {
