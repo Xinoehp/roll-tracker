@@ -19,6 +19,14 @@ export class SettingsViewComponent {
     this.settings.setKeyboardShortcuts(input.checked);
   }
 
+  public updateMinRollThreshold(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const val = parseInt(input.value, 10);
+    if (Number.isFinite(val) && val >= 1) {
+      this.settings.setMinimumRollThreshold(val);
+    }
+  }
+
   public async clearAllData() {
     const confirmed = confirm(
       'WARNING: This will permanently delete all campaigns, players, characters, sessions, and rolls. This action cannot be undone.\n\nAre you sure you want to clear all data?'

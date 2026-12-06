@@ -38,6 +38,57 @@
     </div>
   </div>
 
+  @if (!showSharedHeader()) {
+  <div class="comparison-toolbar">
+    <span class="comparison-label">Compare with:</span>
+    <div class="comparison-controls">
+      <select class="comparison-select" [value]="comparisonMode()"
+        (change)="comparisonMode.set($any($event.target).value)" aria-label="Comparison mode"
+        [name]="'Baseline Comparison:'">
+        <option value="earlier">All Earlier Sessions</option>
+        <option value="specific">Specific Session</option>
+        <option value="range">Session Range</option>
+      </select>
+
+      @if (comparisonMode() === 'specific') {
+      <select class="comparison-select" [value]="specificSessionId() ?? ''"
+        (change)="specificSessionId.set($any($event.target).value === '' ? undefined : +$any($event.target).value)"
+        aria-label="Select specific session">
+        <option value="">Select a session...</option>
+        @for (s of availableSessions(); track s.id) {
+        <option [value]="s.id">{{ s.name }} ({{ s.date }})</option>
+        }
+      </select>
+      }
+
+      @if (comparisonMode() === 'range') {
+      <span class="range-label">From:</span>
+      <select class="comparison-select" [value]="rangeStartSessionId() ?? ''"
+        (change)="rangeStartSessionId.set($any($event.target).value === '' ? undefined : +$any($event.target).value)"
+        aria-label="Range start session">
+        <option value="">Start session...</option>
+        @for (s of availableSessions(); track s.id) {
+        <option [value]="s.id">{{ s.name }} ({{ s.date }})</option>
+        }
+      </select>
+      <span class="range-label">To:</span>
+      <select class="comparison-select" [value]="rangeEndSessionId() ?? ''"
+        (change)="rangeEndSessionId.set($any($event.target).value === '' ? undefined : +$any($event.target).value)"
+        aria-label="Range end session">
+        <option value="">End session...</option>
+        @for (s of availableSessions(); track s.id) {
+        <option [value]="s.id">{{ s.name }} ({{ s.date }})</option>
+        }
+      </select>
+      }
+
+      <span class="min-roll-badge" title="Configured in Settings">
+        Min rolls: {{ settings.minimumRollThreshold() }}
+      </span>
+    </div>
+  </div>
+  }
+
   @let parsed = parsedRecap();
 
   <!-- MODE 1: Player Highlight Cards Deck -->
@@ -76,6 +127,17 @@
           }
           @if (item.stats[5] > 0) {
           <span class="stat-chip chip-red">💀 {{ item.stats[5] }} Nat 1s</span>
+          }
+          @if (!showSharedHeader()) {
+          @let cmp = playerComparisonMap()[item.playerName];
+          @if (cmp && cmp.isReliable && cmp.averageDelta !== null) {
+          <span class="stat-chip" [class.chip-pos]="cmp.averageDelta > 0" [class.chip-neg]="cmp.averageDelta < 0">
+            {{ cmp.averageDelta > 0 ? '+' : '' }}{{ cmp.averageDelta.toFixed(2) }} vs {{
+            cmp.baselineStats.average.toFixed(2) }}
+          </span>
+          } @else {
+          <span class="stat-chip chip-muted">&lt; {{ settings.minimumRollThreshold() }} rolls</span>
+          }
           }
         </div>
         }

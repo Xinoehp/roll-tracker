@@ -14,6 +14,23 @@ export interface RollStats {
   luckAmount: number;      // average of (2*roll - 21)/19
 }
 
+export type ComparisonMode = 'earlier' | 'specific' | 'range';
+
+export interface ComparisonSelection {
+  mode: ComparisonMode;
+  specificSessionId?: number;
+  rangeStartSessionId?: number;
+  rangeEndSessionId?: number;
+}
+
+export interface SessionComparisonResult {
+  baselineStats: RollStats;
+  averageDelta: number | null;
+  luckPctDelta: number | null;
+  isReliable: boolean;
+  sessionCount: number;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -67,11 +84,11 @@ export class StatsService {
     for (const roll of rollsList) {
       const val = roll.value;
       sum += val;
-      
+
       if (val === 1) nat1Count++;
       if (val === 20) nat20Count++;
       if (val > 10.5) luckyCount++; // Excel checks > 10.5, i.e., 11 or higher
-      
+
       // Luck Amount formula: (2 * val - 21) / 19
       luckAmountSum += (2 * val - 21) / 19;
     }
@@ -147,5 +164,118 @@ export class StatsService {
   public async getGlobalOverviewStats(): Promise<RollStats> {
     const rollsList = await this.db.rolls.toArray();
     return this.calculateStatsForRolls(rollsList);
+  }
+
+  // Get sessions available for comparison in the given scope, sorted chronologically
+  public async getAvailableSessionsForScope(scope: 'session' | 'campaign' | 'global'): Promise<Session[]> {
+    let sessions: Session[];
+    if (scope === 'global') {
+      sessions = await this.db.sessions.toArray();
+    } else {
+      const campaign = this.state.activeCampaign();
+      if (!campaign || !campaign.id) return [];
+      sessions = await this.db.sessions.where('campaignId').equals(campaign.id).toArray();
+    }
+    return sessions.sort((a, b) => {
+      const dateDiff = (a.date || '').localeCompare(b.date || '');
+      if (dateDiff !== 0) return dateDiff;
+      return (a.id ?? 0) - (b.id ?? 0);
+    });
+  }
+
+  // Resolve which session IDs belong to the comparison baseline
+  public resolveComparisonSessionIds(
+    orderedSessions: Session[],
+    selection: ComparisonSelection,
+    currentSessionId?: number
+  ): number[] {
+    const validSessions = orderedSessions.filter((s): s is Session & { id: number } => s.id !== undefined);
+    if (validSessions.length === 0) return [];
+
+    if (selection.mode === 'earlier') {
+      if (currentSessionId !== undefined) {
+        const idx = validSessions.findIndex(s => s.id === currentSessionId);
+        if (idx > 0) {
+          return validSessions.slice(0, idx).map(s => s.id);
+        }
+        return validSessions.filter(s => s.id !== currentSessionId).map(s => s.id);
+      }
+      return validSessions.map(s => s.id);
+    }
+
+    if (selection.mode === 'specific') {
+      if (selection.specificSessionId === undefined) return [];
+      return validSessions.some(s => s.id === selection.specificSessionId)
+        ? [selection.specificSessionId]
+        : [];
+    }
+
+    // 'range'
+    const startId = selection.rangeStartSessionId;
+    const endId = selection.rangeEndSessionId;
+    if (startId === undefined || endId === undefined) return [];
+    const startIdx = validSessions.findIndex(s => s.id === startId);
+    const endIdx = validSessions.findIndex(s => s.id === endId);
+    if (startIdx === -1 || endIdx === -1) return [];
+    const lo = Math.min(startIdx, endIdx);
+    const hi = Math.max(startIdx, endIdx);
+    return validSessions.slice(lo, hi + 1).map(s => s.id);
+  }
+
+  // Compare two RollStats objects with low-roll safety
+  public compareStats(
+    current: RollStats,
+    baseline: RollStats,
+    minRolls: number,
+    sessionCount: number
+  ): SessionComparisonResult {
+    const isReliable = current.totalRolls >= minRolls && baseline.totalRolls >= minRolls;
+    return {
+      baselineStats: baseline,
+      averageDelta: isReliable ? current.average - baseline.average : null,
+      luckPctDelta: isReliable ? current.luckPercentage - baseline.luckPercentage : null,
+      isReliable,
+      sessionCount,
+    };
+  }
+
+  // Compute comparison results for overview and each entity (characterId or playerId)
+  public async getComparisonForScope(
+    scope: 'session' | 'campaign' | 'global',
+    selection: ComparisonSelection,
+    minRolls: number,
+    currentOverview: RollStats,
+    currentEntityStats: Record<number, RollStats>,
+    currentSessionId?: number,
+    globalPlayerCharMap?: Record<number, number[]>
+  ): Promise<{
+    overview: SessionComparisonResult;
+    byEntityId: Record<number, SessionComparisonResult>;
+  }> {
+    const sessions = await this.getAvailableSessionsForScope(scope);
+    const targetSessionIds = this.resolveComparisonSessionIds(sessions, selection, currentSessionId);
+
+    const baselineRolls = targetSessionIds.length > 0
+      ? await this.db.rolls.where('sessionId').anyOf(targetSessionIds).toArray()
+      : [];
+
+    const baselineOverview = this.calculateStatsForRolls(baselineRolls);
+    const overview = this.compareStats(currentOverview, baselineOverview, minRolls, targetSessionIds.length);
+
+    const byEntityId: Record<number, SessionComparisonResult> = {};
+    for (const [idStr, curStats] of Object.entries(currentEntityStats)) {
+      const entityId = Number(idStr);
+      let entityRolls: Roll[];
+      if (scope === 'global' && globalPlayerCharMap) {
+        const charIds = globalPlayerCharMap[entityId] || [];
+        entityRolls = baselineRolls.filter(r => charIds.includes(r.characterId));
+      } else {
+        entityRolls = baselineRolls.filter(r => r.characterId === entityId);
+      }
+      const baselineEntity = this.calculateStatsForRolls(entityRolls);
+      byEntityId[entityId] = this.compareStats(curStats, baselineEntity, minRolls, targetSessionIds.length);
+    }
+
+    return { overview, byEntityId };
   }
 }

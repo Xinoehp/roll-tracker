@@ -24,6 +24,30 @@
       </div>
     </div>
 
+    <!-- Section: Analytics & Comparison Safety -->
+    <div class="settings-section">
+      <h3>Analytics & Comparisons</h3>
+      <div class="settings-row">
+        <div class="settings-info">
+          <span class="settings-label">Minimum Roll Threshold</span>
+          <span class="settings-description">
+            Minimum number of rolls required before averages and session comparisons are highlighted, preventing tiny roll counts from causing misleading differences (default: 5).
+          </span>
+        </div>
+        <div class="toggle-container">
+          <input
+            type="number"
+            min="1"
+            max="100"
+            class="min-roll-input"
+            [value]="settings.minimumRollThreshold()"
+            (change)="updateMinRollThreshold($event)"
+            aria-label="Minimum Roll Threshold"
+          />
+        </div>
+      </div>
+    </div>
+
     <!-- Section: Danger Zone -->
     <div class="settings-section danger-section">
       <h3>Danger Zone</h3>

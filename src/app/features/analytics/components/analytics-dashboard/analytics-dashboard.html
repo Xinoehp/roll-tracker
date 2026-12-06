@@ -8,27 +8,19 @@
     </div>
     
     <div class="scope-toggle-group">
-      <button 
-        class="toggle-btn" 
-        [class.active]="statsScope() === 'session'"
-        (click)="setScope('session')"
-      >
-        Current Session
-      </button>
-      <button 
-        class="toggle-btn" 
-        [class.active]="statsScope() === 'campaign'"
-        (click)="setScope('campaign')"
-      >
-        Entire Campaign
-      </button>
-      <button 
-        class="toggle-btn" 
-        [class.active]="statsScope() === 'global'"
-        (click)="setScope('global')"
-      >
-        All Campaigns (Global)
-      </button>
+      <app-session-filter-bar
+        [modeOptions]="scopeModeOptions"
+        [mode]="statsScope()"
+        [sessions]="availableSessions()"
+        [specificSessionId]="scopeSpecificSessionId()"
+        [rangeStartSessionId]="scopeRangeStartSessionId()"
+        [rangeEndSessionId]="scopeRangeEndSessionId()"
+        [allowEmptySpecific]="false"
+        (modeChange)="setScope($any($event))"
+        (specificSessionIdChange)="scopeSpecificSessionId.set($event)"
+        (rangeStartSessionIdChange)="scopeRangeStartSessionId.set($event)"
+        (rangeEndSessionIdChange)="scopeRangeEndSessionId.set($event)"
+      ></app-session-filter-bar>
     </div>
   </div>
 
@@ -73,6 +65,24 @@
   } @else if (currentStats()) {
     @let statsObj = currentStats()!;
 
+    <!-- Session Comparison Toolbar -->
+    <div class="comparison-toolbar">
+      <app-session-filter-bar
+        label="Compare with:"
+        [modeOptions]="comparisonModeOptions"
+        [mode]="comparisonMode()"
+        [sessions]="availableSessions()"
+        [specificSessionId]="specificSessionId()"
+        [rangeStartSessionId]="rangeStartSessionId()"
+        [rangeEndSessionId]="rangeEndSessionId()"
+        [minRollsBadge]="settings.minimumRollThreshold()"
+        (modeChange)="comparisonMode.set($any($event))"
+        (specificSessionIdChange)="specificSessionId.set($event)"
+        (rangeStartSessionIdChange)="rangeStartSessionId.set($event)"
+        (rangeEndSessionIdChange)="rangeEndSessionId.set($event)"
+      ></app-session-filter-bar>
+    </div>
+
     <!-- KPI Overview Cards -->
     <div class="kpi-grid">
       <!-- Total Rolls -->
@@ -87,6 +97,15 @@
         <span class="kpi-label">Average Roll</span>
         <span class="kpi-value">{{ statsObj.average | number:'1.2-2' }}</span>
         <span class="kpi-subtext">Expected average: 10.5</span>
+        @if (overviewComparison(); as cmp) {
+          @if (cmp.isReliable && cmp.averageDelta !== null) {
+            <span class="kpi-delta" [class.positive]="cmp.averageDelta > 0" [class.negative]="cmp.averageDelta < 0">
+              {{ cmp.averageDelta > 0 ? '+' : '' }}{{ cmp.averageDelta | number:'1.2-2' }} vs {{ cmp.baselineStats.average | number:'1.2-2' }} ({{ cmp.sessionCount }}s)
+            </span>
+          } @else {
+            <span class="kpi-delta low-sample">Low sample (&lt; {{ settings.minimumRollThreshold() }} rolls)</span>
+          }
+        }
       </div>
 
       <!-- Luck Percentage -->
@@ -194,6 +213,7 @@
                   <span class="sort-arrow">{{ sortAscending() ? '▲' : '▼' }}</span>
                 }
               </th>
+              <th class="col-numeric">vs Baseline</th>
             </tr>
           </thead>
           <tbody>
@@ -235,6 +255,19 @@
                 </td>
                 <td class="col-numeric text-muted" [class]="getCellClass(item.player.id!, 'nat20_20', item.stats.avgNat20sPer20)">
                   {{ item.stats.avgNat20sPer20 | number:'1.2-2' }}
+                </td>
+                @let cmp = entityComparisonMap()[item.player.id!];
+                <td class="col-numeric comparison-cell">
+                  @if (cmp && cmp.isReliable && cmp.averageDelta !== null) {
+                    <span class="delta-badge" [class.positive]="cmp.averageDelta > 0" [class.negative]="cmp.averageDelta < 0">
+                      {{ cmp.averageDelta > 0 ? '+' : '' }}{{ cmp.averageDelta | number:'1.2-2' }}
+                    </span>
+                    <span class="baseline-sub">({{ cmp.baselineStats.average | number:'1.2-2' }})</span>
+                  } @else {
+                    <span class="low-sample-badge" [title]="'Requires at least ' + settings.minimumRollThreshold() + ' rolls in both current and baseline'">
+                      &lt; {{ settings.minimumRollThreshold() }} rolls
+                    </span>
+                  }
                 </td>
               </tr>
             }

@@ -1,25 +1,44 @@
 import { Component, inject, signal, computed, effect } from '@angular/core';
 import { DecimalPipe, PercentPipe } from '@angular/common';
 import { SessionStateService } from '../../../tracker/services/session-state.service';
-import { StatsService, RollStats } from '../../services/stats.service';
+import { StatsService, RollStats, ComparisonMode, SessionComparisonResult } from '../../services/stats.service';
+import { SettingsService } from '../../../settings/services/settings.service';
 import { DatabaseService, Player, Roll, Session } from '../../../../core/db/database.service';
 import { RollDistributionChartComponent } from '../roll-distribution-chart/roll-distribution-chart.component';
 import { CampaignTrendChartComponent } from '../campaign-trend-chart/campaign-trend-chart.component';
+import { SessionFilterBarComponent, FilterModeOption } from '../session-filter-bar/session-filter-bar.component';
 
 @Component({
   selector: 'app-analytics-dashboard',
   standalone: true,
-  imports: [DecimalPipe, PercentPipe, RollDistributionChartComponent, CampaignTrendChartComponent],
+  imports: [DecimalPipe, PercentPipe, RollDistributionChartComponent, CampaignTrendChartComponent, SessionFilterBarComponent],
   templateUrl: './analytics-dashboard.html',
   styleUrl: './analytics-dashboard.css',
 })
 export class AnalyticsDashboardComponent {
   public readonly state = inject(SessionStateService);
   public readonly stats = inject(StatsService);
+  public readonly settings = inject(SettingsService);
   private readonly db = inject(DatabaseService);
 
-  // 'session', 'campaign', or 'global' (cross-campaign)
-  public readonly statsScope = signal<'session' | 'campaign' | 'global'>('session');
+  public readonly scopeModeOptions: FilterModeOption[] = [
+    { value: 'specific', label: 'Specific Session' },
+    { value: 'range', label: 'Session Range' },
+    { value: 'campaign', label: 'All Sessions' },
+    { value: 'global', label: 'All Campaigns' },
+  ];
+
+  public readonly comparisonModeOptions: FilterModeOption[] = [
+    { value: 'earlier', label: 'All Earlier Sessions' },
+    { value: 'specific', label: 'Specific Session' },
+    { value: 'range', label: 'Session Range' },
+  ];
+
+  // 'campaign' (All Sessions), 'specific' (Specific Session), 'range' (Session Range), or 'global' (All Campaigns)
+  public readonly statsScope = signal<'campaign' | 'specific' | 'range' | 'global'>('specific');
+  public readonly scopeSpecificSessionId = signal<number | undefined>(undefined);
+  public readonly scopeRangeStartSessionId = signal<number | undefined>(undefined);
+  public readonly scopeRangeEndSessionId = signal<number | undefined>(undefined);
 
   // Distribution chart player filter (undefined = overall)
   public readonly selectedCharacterForDistribution = signal<number | undefined>(undefined);
@@ -44,28 +63,85 @@ export class AnalyticsDashboardComponent {
   public readonly sortField = signal<string>('average');
   public readonly sortAscending = signal<boolean>(false);
 
+  // Session Comparison signals
+  public readonly comparisonMode = signal<ComparisonMode>('earlier');
+  public readonly specificSessionId = signal<number | undefined>(undefined);
+  public readonly rangeStartSessionId = signal<number | undefined>(undefined);
+  public readonly rangeEndSessionId = signal<number | undefined>(undefined);
+  public readonly availableSessions = signal<Session[]>([]);
+  public readonly overviewComparison = signal<SessionComparisonResult | null>(null);
+  public readonly entityComparisonMap = signal<Record<number, SessionComparisonResult>>({});
+
   public constructor() {
     effect(async () => {
       // React to changes in rolls, campaign, or scope
       this.state.rolls();
       const campaign = this.state.activeCampaign();
       const scope = this.statsScope();
-
-      if (scope === 'campaign' && campaign) {
-        await this.loadCampaignStats();
-      } else if (scope === 'global') {
-        await this.loadGlobalStats();
+      const activeSessionId = this.state.activeSession()?.id;
+      if (scope === 'specific' && this.scopeSpecificSessionId() === undefined && activeSessionId !== undefined) {
+        this.scopeSpecificSessionId.set(activeSessionId);
       }
+      this.scopeSpecificSessionId();
+      this.scopeRangeStartSessionId();
+      this.scopeRangeEndSessionId();
+
+      if (scope === 'global') {
+        await this.loadGlobalStats();
+      } else if (campaign) {
+        await this.loadCampaignStats();
+      }
+    });
+
+    effect(async () => {
+      const scope = this.statsScope();
+      const mode = this.comparisonMode();
+      const specificId = this.specificSessionId();
+      const startId = this.rangeStartSessionId();
+      const endId = this.rangeEndSessionId();
+      const minRolls = this.settings.minimumRollThreshold();
+      const curOverview = this.currentStats();
+      const activeSessionId = this.state.activeSession()?.id;
+      const cmpScope: 'campaign' | 'global' = scope === 'global' ? 'global' : 'campaign';
+
+      // Always keep available sessions up to date for the current scope
+      const sessions = await this.stats.getAvailableSessionsForScope(cmpScope);
+      this.availableSessions.set(sessions);
+
+      if (!curOverview) {
+        this.overviewComparison.set(null);
+        this.entityComparisonMap.set({});
+        return;
+      }
+
+      const entityStats: Record<number, RollStats> = { ...this.playerCampaignStats() };
+
+      const result = await this.stats.getComparisonForScope(
+        cmpScope,
+        {
+          mode,
+          specificSessionId: specificId,
+          rangeStartSessionId: startId,
+          rangeEndSessionId: endId,
+        },
+        minRolls,
+        curOverview,
+        entityStats,
+        activeSessionId,
+        this.globalPlayerCharMap()
+      );
+      this.overviewComparison.set(result.overview);
+      this.entityComparisonMap.set(result.byEntityId);
     });
   }
 
-  public async setScope(scope: 'session' | 'campaign' | 'global') {
+  public async setScope(scope: 'campaign' | 'specific' | 'range' | 'global') {
     this.statsScope.set(scope);
     this.selectedCharacterForDistribution.set(undefined);
-    if (scope === 'campaign') {
-      await this.loadCampaignStats();
-    } else if (scope === 'global') {
+    if (scope === 'global') {
       await this.loadGlobalStats();
+    } else {
+      await this.loadCampaignStats();
     }
   }
 
@@ -78,28 +154,40 @@ export class AnalyticsDashboardComponent {
 
     this.isLoadingCampaignStats.set(true);
     try {
-      // 1. Load Campaign Overview
-      const overview = await this.stats.getCampaignStats();
-      this.campaignOverviewStats.set(overview);
+      const scope = this.statsScope();
+      const orderedSessions = await this.stats.getAvailableSessionsForScope('campaign');
+      let targetSessionIds: number[];
 
-      // 2. Load Per-Character Stats
+      if (scope === 'specific') {
+        const sid = this.scopeSpecificSessionId() ?? this.state.activeSession()?.id;
+        targetSessionIds = sid !== undefined
+          ? this.stats.resolveComparisonSessionIds(orderedSessions, { mode: 'specific', specificSessionId: sid })
+          : [];
+      } else if (scope === 'range') {
+        targetSessionIds = this.stats.resolveComparisonSessionIds(orderedSessions, {
+          mode: 'range',
+          rangeStartSessionId: this.scopeRangeStartSessionId(),
+          rangeEndSessionId: this.scopeRangeEndSessionId(),
+        });
+      } else {
+        targetSessionIds = orderedSessions.map((s: Session) => s.id).filter((id?: number): id is number => id !== undefined);
+      }
+
+      const rollsList = targetSessionIds.length > 0
+        ? await this.db.rolls.where('sessionId').anyOf(targetSessionIds).toArray()
+        : [];
+
+      this.campaignRolls.set(rollsList);
+      this.campaignOverviewStats.set(this.stats.calculateStatsForRolls(rollsList));
+
       const playerStatsRecord: Record<number, RollStats> = {};
       for (const char of this.state.activeCharacters()) {
         if (char.id !== undefined) {
-          playerStatsRecord[char.id] = await this.stats.getCharacterCampaignStats(char.id);
+          const charRolls = rollsList.filter(r => r.characterId === char.id);
+          playerStatsRecord[char.id] = this.stats.calculateStatsForRolls(charRolls);
         }
       }
       this.playerCampaignStats.set(playerStatsRecord);
-
-      // 3. Load all campaign rolls for distribution chart
-      const sessions = await this.db.sessions.where('campaignId').equals(campaign.id).toArray();
-      const sessionIds = sessions.map((s: Session) => s.id).filter((id?: number): id is number => id !== undefined);
-      if (sessionIds.length > 0) {
-        const rollsList = await this.db.rolls.where('sessionId').anyOf(sessionIds).toArray();
-        this.campaignRolls.set(rollsList);
-      } else {
-        this.campaignRolls.set([]);
-      }
     } catch (e) {
       console.error('Error loading campaign stats:', e);
     } finally {
@@ -144,11 +232,7 @@ export class AnalyticsDashboardComponent {
 
   // Reactive Stats getter based on scope
   public readonly currentStats = computed<RollStats | null>(() => {
-    if (this.statsScope() === 'session') {
-      return this.stats.sessionStats();
-    } else {
-      return this.campaignOverviewStats();
-    }
+    return this.campaignOverviewStats();
   });
 
   // Computed rolls array for distribution chart respecting scope & player selection
@@ -158,12 +242,7 @@ export class AnalyticsDashboardComponent {
 
     let targetRolls: Roll[];
 
-    if (scope === 'session') {
-      targetRolls = this.state.rolls();
-      if (selectedId !== undefined) {
-        targetRolls = targetRolls.filter(r => r.characterId === selectedId);
-      }
-    } else if (scope === 'campaign') {
+    if (scope !== 'global') {
       targetRolls = this.campaignRolls();
       if (selectedId !== undefined) {
         targetRolls = targetRolls.filter(r => r.characterId === selectedId);
@@ -184,8 +263,9 @@ export class AnalyticsDashboardComponent {
     const selectedId = this.selectedCharacterForDistribution();
 
     if (selectedId === undefined) {
-      if (scope === 'session') return 'Current Session (Group Overall)';
-      if (scope === 'campaign') return 'Entire Campaign (Group Overall)';
+      if (scope === 'specific') return 'Specific Session (Group Overall)';
+      if (scope === 'range') return 'Session Range (Group Overall)';
+      if (scope === 'campaign') return 'All Sessions (Group Overall)';
       return 'All Campaigns (Global Overall)';
     }
 
@@ -204,20 +284,7 @@ export class AnalyticsDashboardComponent {
     const scope = this.statsScope();
     let list: { player: { id: number; name: string; characterName?: string; color: string; isDM: boolean; isActive: boolean }; stats: RollStats }[];
 
-    if (scope === 'session') {
-      const sessionMap = this.stats.playerSessionStatsMap();
-      list = this.state.activeCharacters().map(c => ({
-        player: {
-          id: c.id!,
-          name: c.playerName || 'Unknown',
-          characterName: c.name !== c.playerName ? c.name : undefined,
-          color: c.color,
-          isDM: !!c.isDM,
-          isActive: c.isActive,
-        },
-        stats: sessionMap.get(c.id!) || this.stats.calculateStatsForRolls([]),
-      }));
-    } else if (scope === 'campaign') {
+    if (scope !== 'global') {
       const campStats = this.playerCampaignStats();
       list = this.state.activeCharacters().map(c => ({
         player: {

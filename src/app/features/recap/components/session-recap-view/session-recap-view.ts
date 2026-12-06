@@ -1,5 +1,9 @@
-import { Component, input, signal, computed } from '@angular/core';
+import { Component, input, signal, computed, inject, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { StatsService, RollStats, ComparisonMode, SessionComparisonResult } from '../../../analytics/services/stats.service';
+import { SessionStateService } from '../../../tracker/services/session-state.service';
+import { SettingsService } from '../../../settings/services/settings.service';
+import { Session } from '../../../../core/db/database.service';
 
 export interface RecapPlayerData {
   playerName: string;
@@ -28,14 +32,20 @@ export interface ParsedRecapData {
   outroText: string;
 }
 
+import { SessionFilterBarComponent, FilterModeOption } from '../../../analytics/components/session-filter-bar/session-filter-bar.component';
+
 @Component({
   selector: 'app-session-recap-view',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, SessionFilterBarComponent],
   templateUrl: './session-recap-view.html',
   styleUrls: ['./session-recap-view.css'],
 })
 export class SessionRecapViewComponent {
+  private readonly stats = inject(StatsService);
+  private readonly state = inject(SessionStateService);
+  public readonly settings = inject(SettingsService);
+
   // Inputs matching our optimized GZIP format
   public readonly campaignName = input<string>('');
   public readonly sessionName = input<string>('');
@@ -62,6 +72,87 @@ export class SessionRecapViewComponent {
   // Column Sorting signals
   public readonly sortBy = signal<string>('average');
   public readonly sortDesc = signal<boolean>(true);
+
+  // Session Comparison signals
+  public readonly comparisonModeOptions: FilterModeOption[] = [
+    { value: 'earlier', label: 'All Earlier Sessions' },
+    { value: 'specific', label: 'Specific Session' },
+    { value: 'range', label: 'Session Range' },
+  ];
+  public readonly comparisonMode = signal<ComparisonMode>('earlier');
+  public readonly specificSessionId = signal<number | undefined>(undefined);
+  public readonly rangeStartSessionId = signal<number | undefined>(undefined);
+  public readonly rangeEndSessionId = signal<number | undefined>(undefined);
+  public readonly availableSessions = signal<Session[]>([]);
+  public readonly playerComparisonMap = signal<Record<string, SessionComparisonResult>>({});
+
+  public constructor() {
+    effect(async () => {
+      const mode = this.comparisonMode();
+      const specificId = this.specificSessionId();
+      const startId = this.rangeStartSessionId();
+      const endId = this.rangeEndSessionId();
+      const minRolls = this.settings.minimumRollThreshold();
+      const players = this.playersData();
+      const activeSessionId = this.state.activeSession()?.id;
+      const chars = this.state.activeCharacters();
+
+      const sessions = await this.stats.getAvailableSessionsForScope('session');
+      this.availableSessions.set(sessions);
+
+      if (this.showSharedHeader() || players.length === 0) {
+        this.playerComparisonMap.set({});
+        return;
+      }
+
+      const entityStats: Record<number, RollStats> = {};
+      const keyByCharId: Record<number, string> = {};
+
+      for (const p of players) {
+        const matchedChar = chars.find(
+          c => (p.characterName && c.name === p.characterName) || c.playerName === p.playerName
+        );
+        if (matchedChar?.id !== undefined) {
+          const [totalRolls, sum, average, luckPercentage, luckAmount, nat1Count, nat20Count] = p.stats;
+          entityStats[matchedChar.id] = {
+            totalRolls,
+            sum,
+            average,
+            nat1Count,
+            nat20Count,
+            avgNat1sPer20: totalRolls > 0 ? (nat1Count / totalRolls) * 20 : 0,
+            avgNat20sPer20: totalRolls > 0 ? (nat20Count / totalRolls) * 20 : 0,
+            luckPercentage,
+            luckAmount,
+          };
+          keyByCharId[matchedChar.id] = p.playerName;
+        }
+      }
+
+      const result = await this.stats.getComparisonForScope(
+        'session',
+        {
+          mode,
+          specificSessionId: specificId,
+          rangeStartSessionId: startId,
+          rangeEndSessionId: endId,
+        },
+        minRolls,
+        this.stats.calculateStatsForRolls([]),
+        entityStats,
+        activeSessionId
+      );
+
+      const byName: Record<string, SessionComparisonResult> = {};
+      for (const [charIdStr, cmp] of Object.entries(result.byEntityId)) {
+        const name = keyByCharId[Number(charIdStr)];
+        if (name) {
+          byName[name] = cmp;
+        }
+      }
+      this.playerComparisonMap.set(byName);
+    });
+  }
 
   // Computed parser that splits recapText into structured player cards
   public readonly parsedRecap = computed<ParsedRecapData>(() => {
