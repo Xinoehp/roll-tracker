@@ -1,0 +1,315 @@
+<div class="wrapped-container">
+  <!-- Top Controls -->
+  <div class="wrapped-controls">
+    @if (!showSharedHeader()) {
+      <div class="wrapped-selectors">
+        <div class="selector-group">
+          <label for="wrapped-char-select">Character</label>
+          <select id="wrapped-char-select" [value]="selectedCharacterId()" (change)="onCharacterChange($event)">
+            @for (opt of characters(); track opt.character.id) {
+              <option [value]="opt.character.id">
+                {{ opt.character.name }} ({{ opt.campaignName }})
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="selector-group">
+          <label for="wrapped-year-select">Year</label>
+          <select id="wrapped-year-select" [value]="selectedYear()" (change)="onYearChange($event)">
+            @for (yr of availableYears(); track yr) {
+              <option [value]="yr">{{ yr }}</option>
+            }
+          </select>
+        </div>
+      </div>
+    } @else if (wrappedData(); as d) {
+      <div class="shared-wrapped-title">
+        <strong>🎲 {{ d.characterName }}'s {{ d.year }} Roll Wrapped</strong>
+        <span class="muted"> • {{ d.campaignName }}</span>
+      </div>
+    }
+
+    @if (hasRolls()) {
+      <div class="wrapped-mode-actions">
+        <button class="mode-btn" [class.active]="viewMode() === 'story'" (click)="viewMode.set('story')">
+          ▶ Story Mode
+        </button>
+        <button class="mode-btn" [class.active]="viewMode() === 'grid'" (click)="viewMode.set('grid')">
+          ⊞ All Cards
+        </button>
+        <button class="copy-btn" (click)="copyShareLink()">
+          {{ copiedLink() ? '✓ Link Copied!' : '🔗 Share Link' }}
+        </button>
+        <button class="copy-btn" (click)="downloadImage()">
+          🖼️ Save Image
+        </button>
+        <button class="copy-btn" (click)="copySummary()">
+          {{ copiedSummary() ? '✓ Copied!' : '📋 Copy Text' }}
+        </button>
+      </div>
+    }
+  </div>
+
+  <!-- Loading / Empty States -->
+  @if (isLoading()) {
+    <div class="wrapped-empty-state">
+      <div class="empty-emoji">🎲</div>
+      <p>Generating your {{ selectedYear() }} Wrapped...</p>
+    </div>
+  } @else if (!sharedData() && characters().length === 0) {
+    <div class="wrapped-empty-state">
+      <div class="empty-emoji">🧙</div>
+      <h3>No Characters Found</h3>
+      <p>Create a campaign and character in the sidebar to see your Yearly Wrapped.</p>
+    </div>
+  } @else if (wrappedData(); as data) {
+    @if (!hasRolls()) {
+      <div class="wrapped-empty-state">
+        <div class="empty-emoji">🤫</div>
+        <h3>No Rolls in {{ data.year }} for {{ data.characterName }}</h3>
+        <p>Log some rolls in sessions dated {{ data.year }} to unlock {{ data.characterName }}'s Wrapped!</p>
+      </div>
+    } @else {
+      <!-- STORY MODE -->
+      @if (viewMode() === 'story') {
+        <div class="story-wrapper">
+          <!-- Progress Bars -->
+          <div class="story-progress-bar">
+            @for (idx of slideIndices; track idx) {
+              <button
+                class="progress-segment"
+                [style.--accent]="data.characterColor"
+                (click)="goToSlide(idx)"
+                [attr.aria-label]="'Go to slide ' + (idx + 1)"
+              >
+                <span
+                  class="progress-fill"
+                  [style.width.%]="idx < currentSlide() ? 100 : (idx === currentSlide() ? autoPlayProgress() * 100 : 0)"
+                ></span>
+              </button>
+            }
+          </div>
+
+          <!-- Active Slide Card -->
+          <div class="story-stage">
+            <button class="nav-arrow prev" (click)="prevSlide()" [disabled]="currentSlide() === 0" aria-label="Previous slide">
+              ‹
+            </button>
+
+            <div class="wrapped-card story-card" [style.--accent]="data.characterColor">
+              <button
+                class="autoplay-btn"
+                (click)="toggleAutoPlay()"
+                [title]="currentSlide() === 5 ? 'Paused for reading' : (isAutoPlayPaused() ? 'Resume Auto-Play' : 'Pause Auto-Play')"
+                [attr.aria-label]="isAutoPlayPaused() || currentSlide() === 5 ? 'Resume Auto-Play' : 'Pause Auto-Play'"
+              >
+                @if (isAutoPlayPaused() || currentSlide() === 5) {
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z"/>
+                  </svg>
+                } @else {
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                  </svg>
+                }
+              </button>
+              @switch (currentSlide()) {
+                @case (0) {
+                  <div class="slide-content slide-intro">
+                    <span class="slide-kicker">{{ data.year }} WRAPPED</span>
+                    <div class="char-badge" [style.background]="data.characterColor">{{ data.characterName[0] }}</div>
+                    <h1 class="slide-hero-title">{{ data.characterName }}</h1>
+                    <p class="slide-subtitle">{{ data.campaignName }} • Played by {{ data.playerName }}</p>
+                    <div class="intro-pill">{{ animInt(data.totalRolls) }} rolls across {{ animInt(data.totalSessions) }} sessions</div>
+                  </div>
+                }
+                @case (1) {
+                  <div class="slide-content">
+                    <span class="slide-kicker">VOLUME &amp; DEDICATION</span>
+                    <div class="big-stat">{{ animInt(data.totalSum).toLocaleString() }}</div>
+                    <h2 class="slide-title">total points rolled in {{ data.year }}</h2>
+                    <div class="stat-pair">
+                      <div class="mini-stat">
+                        <span class="mini-val">{{ animInt(data.totalRolls) }}</span>
+                        <span class="mini-lbl">Total Rolls</span>
+                      </div>
+                      <div class="mini-stat">
+                        <span class="mini-val">{{ animInt(data.totalSessions) }}</span>
+                        <span class="mini-lbl">Sessions</span>
+                      </div>
+                      <div class="mini-stat">
+                        <span class="mini-val">{{ animFixed(data.avgRollsPerSession, 1) }}</span>
+                        <span class="mini-lbl">Rolls / Session</span>
+                      </div>
+                    </div>
+                    @if (data.mostActiveMonth) {
+                      <p class="slide-callout">
+                        🔥 <strong>{{ data.mostActiveMonth.monthName }}</strong> was your busiest month with
+                        <strong>{{ data.mostActiveMonth.rollCount }}</strong> rolls.
+                      </p>
+                    }
+                  </div>
+                }
+                @case (2) {
+                  <div class="slide-content">
+                    <span class="slide-kicker">THE DICE GODS' VERDICT</span>
+                    <div class="persona-emoji">{{ data.persona.emoji }}</div>
+                    <h2 class="slide-hero-title">{{ data.persona.title }}</h2>
+                    <p class="slide-subtitle">{{ data.persona.description }}</p>
+                    @if (data.persona.reason) {
+                      <p class="slide-callout">{{ data.persona.reason }}</p>
+                    }
+                    <div class="stat-pair">
+                      <div class="mini-stat">
+                        <span class="mini-val">{{ animFixed(data.averageRoll, 2) }}</span>
+                        <span class="mini-lbl">Average Roll</span>
+                      </div>
+                      <div class="mini-stat">
+                        <span class="mini-val" [class.pos]="data.luckPct >= 0" [class.neg]="data.luckPct < 0">
+                          {{ data.luckPct >= 0 ? '+' : '' }}{{ animFixed(data.luckPct, 1) }}%
+                        </span>
+                        <span class="mini-lbl">Luck vs 10.5</span>
+                      </div>
+                    </div>
+                  </div>
+                }
+                @case (3) {
+                  <div class="slide-content">
+                    <span class="slide-kicker">HIGHS &amp; LOWS</span>
+                    <div class="extremes-grid">
+                      <div class="extreme-box crit">
+                        <span class="extreme-emoji">⚡</span>
+                        <span class="extreme-val">{{ animInt(data.nat20Count) }}</span>
+                        <span class="extreme-lbl">Nat 20s ({{ animFixed(data.critRatePct, 1) }}%)</span>
+                      </div>
+                      <div class="extreme-box fumble">
+                        <span class="extreme-emoji">💀</span>
+                        <span class="extreme-val">{{ animInt(data.nat1Count) }}</span>
+                        <span class="extreme-lbl">Nat 1s ({{ animFixed(data.fumbleRatePct, 1) }}%)</span>
+                      </div>
+                    </div>
+                    <div class="streaks-row">
+                      <span>🔥 Best Hot Streak (15+): <strong>{{ animInt(data.longestHotStreak) }}</strong></span>
+                      <span>❄️ Worst Cold Streak (≤5): <strong>{{ animInt(data.longestColdStreak) }}</strong></span>
+                    </div>
+                    @if (data.bestSession) {
+                      <p class="slide-callout">
+                        🏆 Peak Session: <strong>{{ data.bestSession.name }}</strong> (Avg {{ data.bestSession.average.toFixed(2) }})
+                      </p>
+                    }
+                  </div>
+                }
+                @case (4) {
+                  <div class="slide-content">
+                    <span class="slide-kicker">SIGNATURE NUMBER</span>
+                    @if (data.signatureNumber) {
+                      <div class="big-stat">{{ animInt(data.signatureNumber.value) }}</div>
+                      <h2 class="slide-title">Your most rolled number</h2>
+                      <p class="slide-subtitle">
+                        You rolled a <strong>{{ data.signatureNumber.value }}</strong>
+                        {{ animInt(data.signatureNumber.count) }} times ({{ animFixed(data.signatureNumber.pct, 1) }}% of all rolls).
+                      </p>
+                    }
+                    <div class="top-numbers-row">
+                      @for (num of data.topNumbers; track num.value) {
+                        <div class="top-num-pill">
+                          <span class="num-val">#{{ num.value }}</span>
+                          <span class="num-cnt">{{ num.count }}×</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+                @case (5) {
+                  <div class="slide-content">
+                    <span class="slide-kicker">TOP HIGHLIGHTS</span>
+                    <h2 class="slide-title">Moments to Remember</h2>
+                    <div class="highlights-list">
+                      @for (h of data.highlights; track h.id) {
+                        <div class="highlight-item">
+                          <span class="h-emoji">{{ h.emoji }}</span>
+                          <div class="h-body">
+                            <div class="h-title">{{ h.title || h.label }}</div>
+                            <div class="h-text">{{ h.textTemplate }}</div>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+                @case (6) {
+                  <div class="slide-content slide-summary">
+                    <span class="slide-kicker">{{ data.year }} CHARACTER WRAPPED</span>
+                    <h2 class="slide-hero-title">{{ data.characterName }}</h2>
+                    <div class="summary-persona">{{ data.persona.emoji }} {{ data.persona.title }}</div>
+                    <div class="summary-grid">
+                      <div><span>Total Rolls</span><strong>{{ data.totalRolls }}</strong></div>
+                      <div><span>Sessions</span><strong>{{ data.totalSessions }}</strong></div>
+                      <div><span>Average</span><strong>{{ data.averageRoll.toFixed(2) }}</strong></div>
+                      <div><span>Luck</span><strong>{{ data.luckPct >= 0 ? '+' : '' }}{{ data.luckPct.toFixed(1) }}%</strong></div>
+                      <div><span>Nat 20s</span><strong>{{ data.nat20Count }}</strong></div>
+                      <div><span>Nat 1s</span><strong>{{ data.nat1Count }}</strong></div>
+                    </div>
+                    <button class="copy-btn large" (click)="copySummary()">
+                      {{ copiedSummary() ? '✓ Copied to Clipboard!' : '📋 Share / Copy Summary' }}
+                    </button>
+                  </div>
+                }
+              }
+            </div>
+
+            <button class="nav-arrow next" (click)="nextSlide()" [disabled]="currentSlide() === totalSlides - 1" aria-label="Next slide">
+              ›
+            </button>
+          </div>
+
+          <div class="slide-counter">{{ currentSlide() + 1 }} / {{ totalSlides }}</div>
+        </div>
+      } @else {
+        <!-- GRID / ALL CARDS MODE -->
+        <div class="wrapped-grid">
+          <div class="wrapped-left-col">
+            <div class="wrapped-card grid-card" [style.--accent]="data.characterColor">
+              <span class="slide-kicker">{{ data.year }} WRAPPED</span>
+              <h3>{{ data.characterName }}</h3>
+              <p class="muted">{{ data.campaignName }} • {{ data.playerName }}</p>
+              <div class="summary-persona">{{ data.persona.emoji }} {{ data.persona.title }}</div>
+              <p class="muted">{{ data.persona.description }}</p>
+              @if (data.persona.reason) {
+                <div class="persona-reason">{{ data.persona.reason }}</div>
+              }
+            </div>
+
+            <div class="wrapped-card grid-card" [style.--accent]="data.characterColor">
+              <span class="slide-kicker">VOLUME & LUCK</span>
+              <div class="summary-grid">
+                <div><span>Total Rolls</span><strong>{{ data.totalRolls }}</strong></div>
+                <div><span>Sessions</span><strong>{{ data.totalSessions }}</strong></div>
+                <div><span>Average</span><strong>{{ data.averageRoll.toFixed(2) }}</strong></div>
+                <div><span>Luck</span><strong>{{ data.luckPct >= 0 ? '+' : '' }}{{ data.luckPct.toFixed(1) }}%</strong></div>
+                <div><span>Nat 20s</span><strong>{{ data.nat20Count }}</strong></div>
+                <div><span>Nat 1s</span><strong>{{ data.nat1Count }}</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wrapped-card grid-card highlights-card" [style.--accent]="data.characterColor">
+            <span class="slide-kicker">TOP HIGHLIGHTS</span>
+            <div class="highlights-list">
+              @for (h of data.highlights; track h.id) {
+                <div class="highlight-item">
+                  <span class="h-emoji">{{ h.emoji }}</span>
+                  <div class="h-body">
+                    <div class="h-title">{{ h.title || h.label }}</div>
+                    <div class="h-text">{{ h.textTemplate }}</div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>

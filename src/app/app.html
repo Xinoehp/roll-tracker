@@ -1,4 +1,13 @@
-@if (sharedRecapData()) {
+@if (sharedWrappedData()) {
+<!-- Standalone Shared Wrapped Landing Page -->
+<div class="shared-landing-container">
+  <main class="shared-page-content">
+    @if (sharedWrappedData(); as wData) {
+    <app-wrapped-view [sharedData]="wData" [showSharedHeader]="true" />
+    }
+  </main>
+</div>
+} @else if (sharedRecapData()) {
 <!-- Standalone Share Landing Page -->
 <div class="shared-landing-container">
   <main class="shared-page-content">
@@ -45,6 +54,9 @@
         <button class="nav-tab" [class.active]="activeTab() === 'recap'" (click)="activeTab.set('recap')">
           📝 Recaps
         </button>
+        <button class="nav-tab" [class.active]="activeTab() === 'wrapped'" (click)="activeTab.set('wrapped')">
+          🎁 Wrapped
+        </button>
         <button class="nav-tab" [class.active]="activeTab() === 'settings'" (click)="activeTab.set('settings')">
           ⚙️ Settings
         </button>
@@ -83,6 +95,10 @@
 
       @if (activeTab() === 'logs') {
       <app-recent-rolls-feed></app-recent-rolls-feed>
+      }
+
+      @if (activeTab() === 'wrapped') {
+      <app-wrapped-view></app-wrapped-view>
       }
 
       @if (activeTab() === 'recap') {

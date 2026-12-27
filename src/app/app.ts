@@ -5,6 +5,8 @@ import { RollEntryNumpadComponent } from './features/tracker/components/roll-ent
 import { AnalyticsDashboardComponent } from './features/analytics/components/analytics-dashboard/analytics-dashboard';
 import { RecentRollsFeedComponent } from './features/tracker/components/recent-rolls-feed/recent-rolls-feed';
 import { SessionRecapViewComponent, RecapPlayerData } from './features/recap/components/session-recap-view/session-recap-view';
+import { WrappedViewComponent } from './features/wrapped/components/wrapped-view';
+import { WrappedService, CharacterWrappedData } from './features/wrapped/services/wrapped.service';
 import { RecapService, StatHighlight, SessionContext } from './features/recap/services/recap.service';
 import { SettingsViewComponent } from './features/settings/components/settings-view/settings-view';
 import { SessionDialogComponent } from './features/tracker/components/session-dialog/session-dialog.component';
@@ -37,6 +39,7 @@ export interface SharedRecapPayload {
     AnalyticsDashboardComponent,
     RecentRollsFeedComponent,
     SessionRecapViewComponent,
+    WrappedViewComponent,
     SettingsViewComponent,
     SessionDialogComponent,
     CharacterDialogComponent,
@@ -49,11 +52,12 @@ export class App implements OnInit {
   private readonly db = inject(DatabaseService);
   public readonly state = inject(SessionStateService);
   private readonly recapService = inject(RecapService);
+  private readonly wrappedService = inject(WrappedService);
   private readonly statsService = inject(StatsService);
   private readonly settingsService = inject(SettingsService);
 
   // Shell navigation and sidebar state
-  public readonly activeTab = signal<'numpad' | 'analytics' | 'logs' | 'recap' | 'settings'>('numpad');
+  public readonly activeTab = signal<'numpad' | 'analytics' | 'logs' | 'recap' | 'wrapped' | 'settings'>('numpad');
   public readonly sidebarWidth = signal<number>(parseInt(localStorage.getItem('sidebar_width') || '260'));
   public readonly campaignsList = signal<Campaign[]>([]);
   public readonly sessionsList = signal<Session[]>([]);
@@ -129,6 +133,18 @@ export class App implements OnInit {
         }
       } catch (err) {
         console.error('Failed to decompress shared recap URL:', err);
+      }
+    }
+
+    const wrappedParam = urlParams.get('wrapped');
+    if (wrappedParam) {
+      try {
+        const decodedWrapped = await this.wrappedService.decompressWrapped(wrappedParam);
+        if (decodedWrapped) {
+          this.sharedWrappedData.set(decodedWrapped);
+        }
+      } catch (err) {
+        console.error('Failed to decompress shared wrapped URL:', err);
       }
     }
   }
@@ -330,6 +346,7 @@ export class App implements OnInit {
   public readonly recapAttendance = signal<Record<number, boolean>>({});
   public readonly recapType = signal<'session' | 'campaign'>('session');
   public readonly sharedRecapData = signal<SharedRecapPayload | null>(null);
+  public readonly sharedWrappedData = signal<CharacterWrappedData | null>(null);
   public readonly sharedPlayers = computed<RecapPlayerData[]>(() => {
     const data = this.sharedRecapData();
     if (!data || !data.p) return [];

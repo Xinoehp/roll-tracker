@@ -169,9 +169,9 @@ export function formatRollPosition(startIndex: number, totalRolls: number, rollD
 
   if (totalRolls <= 5) return `at roll #${rollNum}${dateSuffix}`;
   const ratio = rollNum / totalRolls;
-  if (ratio <= 0.35) return `early in the session (roll #${rollNum})${dateSuffix}`;
-  if (ratio >= 0.65) return `late in the session (roll #${rollNum})${dateSuffix}`;
-  return `midway through the session (roll #${rollNum})${dateSuffix}`;
+  if (ratio <= 0.35) return `early on (roll #${rollNum})${dateSuffix}`;
+  if (ratio >= 0.65) return `late in the run (roll #${rollNum})${dateSuffix}`;
+  return `midway through (roll #${rollNum})${dateSuffix}`;
 }
 
 export function formatRollIndices(indices: number[], rollDates?: string[]): string {
@@ -186,6 +186,9 @@ export function formatRollIndices(indices: number[], rollDates?: string[]): stri
   });
   if (rollNums.length === 1) return `roll ${rollNums[0]}`;
   if (rollNums.length === 2) return `rolls ${rollNums[0]} and ${rollNums[1]}`;
+  if (rollNums.length > 5) {
+    return `rolls ${rollNums.slice(0, 3).join(', ')}, and ${rollNums.length - 3} more`;
+  }
   return `rolls ${rollNums.slice(0, -1).join(', ')}, and ${rollNums[rollNums.length - 1]}`;
 }
 
