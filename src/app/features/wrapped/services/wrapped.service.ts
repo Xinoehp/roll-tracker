@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { DatabaseService, Character, Session, Roll } from '../../../core/db/database.service';
 import { RecapService, StatHighlight, SessionContext } from '../../recap/services/recap.service';
 
+export type WrappedScope = 'character' | 'player-campaign' | 'player-global';
+
 export interface WrappedCharacterOption {
   character: Character;
   playerName: string;
@@ -96,6 +98,169 @@ export class WrappedService {
         campaignName: campaignMap.get(character.campaignId) ?? 'Unknown Campaign',
       }))
       .sort((a, b) => a.character.name.localeCompare(b.character.name));
+  }
+
+  public async getPlayers(): Promise<{ id: number; name: string }[]> {
+    const players = await this.db.players.toArray();
+    return players
+      .filter(p => p.id !== undefined)
+      .map(p => ({ id: p.id!, name: p.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  public async getCampaigns(): Promise<{ id: number; name: string }[]> {
+    const campaigns = await this.db.campaigns.toArray();
+    return campaigns
+      .filter(c => c.id !== undefined)
+      .map(c => ({ id: c.id!, name: c.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  public async generatePlayerCampaignWrapped(
+    playerId: number,
+    campaignId: number,
+    year: number
+  ): Promise<CharacterWrappedData | null> {
+    const [player, campaign, allCampaignSessions, campaignChars] = await Promise.all([
+      this.db.players.get(playerId),
+      this.db.campaigns.get(campaignId),
+      this.db.sessions.where('campaignId').equals(campaignId).toArray(),
+      this.db.characters.where('campaignId').equals(campaignId).toArray(),
+    ]);
+    if (!player || !campaign) return null;
+
+    const yearPrefix = `${year}-`;
+    const yearSessions = allCampaignSessions
+      .filter(s => s.date.startsWith(yearPrefix))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const sessionMap = new Map<number, Session>(yearSessions.map(s => [s.id!, s]));
+    const sessionIds = yearSessions.map(s => s.id!).filter((id): id is number => id !== undefined);
+
+    const allRolls = sessionIds.length > 0
+      ? await this.db.rolls.where('sessionId').anyOf(sessionIds).toArray()
+      : [];
+
+    const charToPlayer = new Map<number, number>();
+    const playerColorMap = new Map<number, string>();
+    for (const c of campaignChars) {
+      if (c.id !== undefined) {
+        charToPlayer.set(c.id, c.playerId);
+        if (!playerColorMap.has(c.playerId) && c.color) {
+          playerColorMap.set(c.playerId, c.color);
+        }
+      }
+    }
+
+    const rollsByPlayer = new Map<number, Roll[]>();
+    for (const r of allRolls) {
+      const pid = charToPlayer.get(r.characterId);
+      if (pid === undefined) continue;
+      const arr = rollsByPlayer.get(pid) ?? [];
+      arr.push(r);
+      rollsByPlayer.set(pid, arr);
+    }
+
+    const playerIds = Array.from(new Set(campaignChars.map(c => c.playerId)));
+    const allPlayers = await this.db.players.toArray();
+    const playerNameMap = new Map(allPlayers.map(p => [p.id!, p.name]));
+
+    const buildForPlayer = (pid: number): CharacterWrappedData => {
+      const pName = playerNameMap.get(pid) ?? 'Unknown Player';
+      const pRolls = (rollsByPlayer.get(pid) ?? []).sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
+      const virtualChar: Character = {
+        id: pid,
+        playerId: pid,
+        campaignId,
+        name: pName,
+        color: playerColorMap.get(pid) ?? '#f59e0b',
+        isActive: true,
+        createdAt: new Date(),
+      };
+      return this.computeWrappedData(virtualChar, pName, campaign.name, year, pRolls, sessionMap);
+    };
+
+    const result = buildForPlayer(playerId);
+    if (result.totalRolls > 0 && playerIds.length > 1) {
+      const summaries = playerIds.map(buildForPlayer).filter(d => d.totalRolls > 0);
+      const assigned = this.assignUniquePersonas(summaries);
+      const myPersona = assigned.get(playerId);
+      if (myPersona) result.persona = myPersona;
+    }
+    return result;
+  }
+
+  public async generatePlayerGlobalWrapped(
+    playerId: number,
+    year: number
+  ): Promise<CharacterWrappedData | null> {
+    const [player, allPlayers, allChars, allSessions] = await Promise.all([
+      this.db.players.get(playerId),
+      this.db.players.toArray(),
+      this.db.characters.toArray(),
+      this.db.sessions.toArray(),
+    ]);
+    if (!player) return null;
+
+    const yearPrefix = `${year}-`;
+    const yearSessions = allSessions
+      .filter(s => s.date.startsWith(yearPrefix))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const sessionMap = new Map<number, Session>(yearSessions.map(s => [s.id!, s]));
+    const sessionIds = yearSessions.map(s => s.id!).filter((id): id is number => id !== undefined);
+
+    const allRolls = sessionIds.length > 0
+      ? await this.db.rolls.where('sessionId').anyOf(sessionIds).toArray()
+      : [];
+
+    const charToPlayer = new Map<number, number>();
+    const playerColorMap = new Map<number, string>();
+    for (const c of allChars) {
+      if (c.id !== undefined) {
+        charToPlayer.set(c.id, c.playerId);
+        if (!playerColorMap.has(c.playerId) && c.color) {
+          playerColorMap.set(c.playerId, c.color);
+        }
+      }
+    }
+
+    const rollsByPlayer = new Map<number, Roll[]>();
+    for (const r of allRolls) {
+      const pid = charToPlayer.get(r.characterId);
+      if (pid === undefined) continue;
+      const arr = rollsByPlayer.get(pid) ?? [];
+      arr.push(r);
+      rollsByPlayer.set(pid, arr);
+    }
+
+    const playerNameMap = new Map(allPlayers.map(p => [p.id!, p.name]));
+    const buildForPlayer = (pid: number): CharacterWrappedData => {
+      const pName = playerNameMap.get(pid) ?? 'Unknown Player';
+      const pRolls = (rollsByPlayer.get(pid) ?? []).sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
+      const virtualChar: Character = {
+        id: pid,
+        playerId: pid,
+        campaignId: 0,
+        name: pName,
+        color: playerColorMap.get(pid) ?? '#f59e0b',
+        isActive: true,
+        createdAt: new Date(),
+      };
+      return this.computeWrappedData(virtualChar, pName, 'All Campaigns', year, pRolls, sessionMap);
+    };
+
+    const result = buildForPlayer(playerId);
+    const activePlayerIds = allPlayers.map(p => p.id!).filter((id): id is number => id !== undefined);
+    if (result.totalRolls > 0 && activePlayerIds.length > 1) {
+      const summaries = activePlayerIds.map(buildForPlayer).filter(d => d.totalRolls > 0);
+      const assigned = this.assignUniquePersonas(summaries);
+      const myPersona = assigned.get(playerId);
+      if (myPersona) result.persona = myPersona;
+    }
+    return result;
   }
 
   public async generateCharacterWrapped(

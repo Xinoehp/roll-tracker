@@ -4,15 +4,46 @@
     @if (!showSharedHeader()) {
       <div class="wrapped-selectors">
         <div class="selector-group">
-          <label for="wrapped-char-select">Character</label>
-          <select id="wrapped-char-select" [value]="selectedCharacterId()" (change)="onCharacterChange($event)">
-            @for (opt of characters(); track opt.character.id) {
-              <option [value]="opt.character.id">
-                {{ opt.character.name }} ({{ opt.campaignName }})
-              </option>
-            }
+          <label for="wrapped-scope-select">Scope</label>
+          <select id="wrapped-scope-select" [value]="selectedScope()" (change)="onScopeChange($event)">
+            <option value="character">Character</option>
+            <option value="player-campaign">Player (Campaign)</option>
+            <option value="player-global">Player (All Campaigns)</option>
           </select>
         </div>
+
+        @if (selectedScope() === 'character') {
+          <div class="selector-group">
+            <label for="wrapped-char-select">Character</label>
+            <select id="wrapped-char-select" [value]="selectedCharacterId()" (change)="onCharacterChange($event)">
+              @for (opt of characters(); track opt.character.id) {
+                <option [value]="opt.character.id">
+                  {{ opt.character.name }} ({{ opt.campaignName }})
+                </option>
+              }
+            </select>
+          </div>
+        } @else {
+          <div class="selector-group">
+            <label for="wrapped-player-select">Player</label>
+            <select id="wrapped-player-select" [value]="selectedPlayerId()" (change)="onPlayerChange($event)">
+              @for (p of players(); track p.id) {
+                <option [value]="p.id">{{ p.name }}</option>
+              }
+            </select>
+          </div>
+
+          @if (selectedScope() === 'player-campaign') {
+            <div class="selector-group">
+              <label for="wrapped-campaign-select">Campaign</label>
+              <select id="wrapped-campaign-select" [value]="selectedCampaignId()" (change)="onCampaignChange($event)">
+                @for (c of campaigns(); track c.id) {
+                  <option [value]="c.id">{{ c.name }}</option>
+                }
+              </select>
+            </div>
+          }
+        }
 
         <div class="selector-group">
           <label for="wrapped-year-select">Year</label>

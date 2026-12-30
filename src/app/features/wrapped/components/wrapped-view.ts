@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy, inject, signal, computed, HostListener, i
 import { CommonModule } from '@angular/common';
 import {
   WrappedService,
+  WrappedScope,
   WrappedCharacterOption,
   CharacterWrappedData,
 } from '../services/wrapped.service';
@@ -23,8 +24,14 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
 
   public readonly availableYears = signal<number[]>([]);
   public readonly characters = signal<WrappedCharacterOption[]>([]);
+  public readonly players = signal<{ id: number; name: string }[]>([]);
+  public readonly campaigns = signal<{ id: number; name: string }[]>([]);
+
+  public readonly selectedScope = signal<WrappedScope>('character');
   public readonly selectedYear = signal<number>(new Date().getFullYear());
   public readonly selectedCharacterId = signal<number | null>(null);
+  public readonly selectedPlayerId = signal<number | null>(null);
+  public readonly selectedCampaignId = signal<number | null>(null);
 
   private readonly loadedWrappedData = signal<CharacterWrappedData | null>(null);
   public readonly wrappedData = computed(() => this.sharedData() ?? this.loadedWrappedData());
@@ -53,9 +60,11 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const [years, chars] = await Promise.all([
+    const [years, chars, players, campaigns] = await Promise.all([
       this.wrappedService.getAvailableYears(),
       this.wrappedService.getCharactersWithCampaigns(),
+      this.wrappedService.getPlayers(),
+      this.wrappedService.getCampaigns(),
     ]);
 
     this.availableYears.set(years);
@@ -68,6 +77,17 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
       const activeChars = this.sessionState.activeCharacters();
       const preferred = activeChars.length > 0 ? activeChars[0].id : chars[0].character.id;
       this.selectedCharacterId.set(preferred ?? chars[0].character.id ?? null);
+    }
+
+    this.players.set(players);
+    if (players.length > 0) {
+      this.selectedPlayerId.set(players[0].id);
+    }
+
+    this.campaigns.set(campaigns);
+    if (campaigns.length > 0) {
+      const activeCamp = this.sessionState.activeCampaign();
+      this.selectedCampaignId.set(activeCamp?.id ?? campaigns[0].id);
     }
 
     await this.loadWrapped();
@@ -181,6 +201,34 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
     }, duration);
   }
 
+  public async onScopeChange(event: Event): Promise<void> {
+    const value = (event.target as HTMLSelectElement).value as WrappedScope;
+    this.selectedScope.set(value);
+    this.currentSlide.set(0);
+    await this.loadWrapped();
+    this.startSlideEffects();
+  }
+
+  public async onPlayerChange(event: Event): Promise<void> {
+    const value = parseInt((event.target as HTMLSelectElement).value, 10);
+    if (!isNaN(value)) {
+      this.selectedPlayerId.set(value);
+      this.currentSlide.set(0);
+      await this.loadWrapped();
+      this.startSlideEffects();
+    }
+  }
+
+  public async onCampaignChange(event: Event): Promise<void> {
+    const value = parseInt((event.target as HTMLSelectElement).value, 10);
+    if (!isNaN(value)) {
+      this.selectedCampaignId.set(value);
+      this.currentSlide.set(0);
+      await this.loadWrapped();
+      this.startSlideEffects();
+    }
+  }
+
   public async onYearChange(event: Event): Promise<void> {
     const value = parseInt((event.target as HTMLSelectElement).value, 10);
     if (!isNaN(value)) {
@@ -200,15 +248,29 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
   }
 
   public async loadWrapped(): Promise<void> {
-    const charId = this.selectedCharacterId();
-    if (charId === null) {
-      this.loadedWrappedData.set(null);
-      return;
-    }
+    const scope = this.selectedScope();
+    const year = this.selectedYear();
 
     this.isLoading.set(true);
     try {
-      const data = await this.wrappedService.generateCharacterWrapped(charId, this.selectedYear());
+      let data: CharacterWrappedData | null = null;
+      if (scope === 'character') {
+        const charId = this.selectedCharacterId();
+        if (charId !== null) {
+          data = await this.wrappedService.generateCharacterWrapped(charId, year);
+        }
+      } else if (scope === 'player-campaign') {
+        const playerId = this.selectedPlayerId();
+        const campaignId = this.selectedCampaignId();
+        if (playerId !== null && campaignId !== null) {
+          data = await this.wrappedService.generatePlayerCampaignWrapped(playerId, campaignId, year);
+        }
+      } else {
+        const playerId = this.selectedPlayerId();
+        if (playerId !== null) {
+          data = await this.wrappedService.generatePlayerGlobalWrapped(playerId, year);
+        }
+      }
       this.loadedWrappedData.set(data);
     } finally {
       this.isLoading.set(false);
