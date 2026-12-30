@@ -48,6 +48,7 @@
         <div class="selector-group">
           <label for="wrapped-year-select">Year</label>
           <select id="wrapped-year-select" (change)="onYearChange($event)">
+            <option value="all" [selected]="selectedYear() === 'all'">All Time</option>
             @for (yr of availableYears(); track yr) {
               <option [value]="yr" [selected]="yr === selectedYear()">{{ yr }}</option>
             }

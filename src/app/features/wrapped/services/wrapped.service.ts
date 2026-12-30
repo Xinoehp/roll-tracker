@@ -18,7 +18,7 @@ export interface WrappedPersona {
 }
 
 export interface CharacterWrappedData {
-  year: number;
+  year: number | 'all';
   characterId: number;
   characterName: string;
   characterColor: string;
@@ -119,7 +119,7 @@ export class WrappedService {
   public async generatePlayerCampaignWrapped(
     playerId: number,
     campaignId: number,
-    year: number
+    year: number | 'all'
   ): Promise<CharacterWrappedData | null> {
     const [player, campaign, allCampaignSessions, campaignChars] = await Promise.all([
       this.db.players.get(playerId),
@@ -129,9 +129,9 @@ export class WrappedService {
     ]);
     if (!player || !campaign) return null;
 
-    const yearPrefix = `${year}-`;
+    const yearPrefix = year === 'all' ? '' : `${year}-`;
     const yearSessions = allCampaignSessions
-      .filter(s => s.date.startsWith(yearPrefix))
+      .filter(s => year === 'all' || s.date.startsWith(yearPrefix))
       .sort((a, b) => a.date.localeCompare(b.date));
     const sessionMap = new Map<number, Session>(yearSessions.map(s => [s.id!, s]));
     const sessionIds = yearSessions.map(s => s.id!).filter((id): id is number => id !== undefined);
@@ -193,7 +193,7 @@ export class WrappedService {
 
   public async generatePlayerGlobalWrapped(
     playerId: number,
-    year: number
+    year: number | 'all'
   ): Promise<CharacterWrappedData | null> {
     const [player, allPlayers, allChars, allSessions] = await Promise.all([
       this.db.players.get(playerId),
@@ -203,9 +203,9 @@ export class WrappedService {
     ]);
     if (!player) return null;
 
-    const yearPrefix = `${year}-`;
+    const yearPrefix = year === 'all' ? '' : `${year}-`;
     const yearSessions = allSessions
-      .filter(s => s.date.startsWith(yearPrefix))
+      .filter(s => year === 'all' || s.date.startsWith(yearPrefix))
       .sort((a, b) => a.date.localeCompare(b.date));
     const sessionMap = new Map<number, Session>(yearSessions.map(s => [s.id!, s]));
     const sessionIds = yearSessions.map(s => s.id!).filter((id): id is number => id !== undefined);
@@ -265,7 +265,7 @@ export class WrappedService {
 
   public async generateCharacterWrapped(
     characterId: number,
-    year: number
+    year: number | 'all'
   ): Promise<CharacterWrappedData | null> {
     const character = await this.db.characters.get(characterId);
     if (!character) {
@@ -278,9 +278,9 @@ export class WrappedService {
       this.db.sessions.where('campaignId').equals(character.campaignId).toArray(),
     ]);
 
-    const yearPrefix = `${year}-`;
+    const yearPrefix = year === 'all' ? '' : `${year}-`;
     const yearSessions = allCampaignSessions
-      .filter(s => s.date.startsWith(yearPrefix))
+      .filter(s => year === 'all' || s.date.startsWith(yearPrefix))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const sessionMap = new Map<number, Session>(yearSessions.map(s => [s.id!, s]));
@@ -357,7 +357,7 @@ export class WrappedService {
     character: Character,
     playerName: string,
     campaignName: string,
-    year: number,
+    year: number | 'all',
     rolls: Roll[],
     sessionMap: Map<number, Session>
   ): CharacterWrappedData {

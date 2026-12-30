@@ -28,7 +28,7 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
   public readonly campaigns = signal<{ id: number; name: string }[]>([]);
 
   public readonly selectedScope = signal<WrappedScope>('character');
-  public readonly selectedYear = signal<number>(new Date().getFullYear());
+  public readonly selectedYear = signal<number | 'all'>(new Date().getFullYear());
   public readonly selectedCharacterId = signal<number | null>(null);
   public readonly selectedPlayerId = signal<number | null>(null);
   public readonly selectedCampaignId = signal<number | null>(null);
@@ -230,11 +230,20 @@ export class WrappedViewComponent implements OnInit, OnDestroy {
   }
 
   public async onYearChange(event: Event): Promise<void> {
-    const value = parseInt((event.target as HTMLSelectElement).value, 10);
+    const raw = (event.target as HTMLSelectElement).value;
+    if (raw === 'all') {
+      this.selectedYear.set('all');
+      this.currentSlide.set(0);
+      await this.loadWrapped();
+      this.startSlideEffects();
+      return;
+    }
+    const value = parseInt(raw, 10);
     if (!isNaN(value)) {
       this.selectedYear.set(value);
       this.currentSlide.set(0);
       await this.loadWrapped();
+      this.startSlideEffects();
     }
   }
 
